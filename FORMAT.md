@@ -20,6 +20,7 @@ slots:
         price_usd: null        # fill from a real listing, with the link
         weight_g: null
         power_mw: null
+        make: print | buy   # print = exportable for printing; buy = not exported
         links: []
 
 # BOM file
@@ -32,3 +33,6 @@ lines:
 
 Rules: never invent prices or weights; leave null until read from a real listing or datasheet,
 and keep the link.
+
+Export: candidates with `make: print | buy` are exportable for printing. Only `make: print`
+candidates and housing pieces are included in exports; `make: buy` candidates are not exported.
