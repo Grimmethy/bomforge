@@ -88,3 +88,19 @@ slots:
 - `parent` (optional, slot id). The slot this one is attached to. Omit for top-level slots.
 
 No default is set for these keys. Omit a key when its value is unknown.
+
+## Watch key (`watch:` in options/options.yaml)
+
+A new top-level `watch:` key in `options/options.yaml` lists the files the watcher observes.
+The watcher watches these globs:
+
+- `options/options.yaml`
+- `bom/*.bom.yaml`
+- `cad/*.layout.yaml`
+- `cadforge/components/**`
+
+If the `watch:` key is missing from `options/options.yaml`, the watcher refuses to start and
+reports `watch-down`.
+
+Note: the watcher behaviour described here is implemented in a later step of this change, so
+until then this section describes intended behaviour only.
