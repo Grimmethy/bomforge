@@ -1,0 +1,104 @@
+"""Tests for export_runner. Only the fixture stub is ever executed, never cadforge."""
+
+import json
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import export_runner
+
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "fake_cadforge_export.py"
+
+
+class BuildArgvTests(unittest.TestCase):
+    def test_minimal_argv(self):
+        argv = export_runner.build_argv("/venv/bin/python", "/repos/proj", "cfg-a")
+        self.assertEqual(
+            argv, ["/venv/bin/python", "-m", "cadforge.export", "/repos/proj", "cfg-a"]
+        )
+
+    def test_test_fit_and_out_appended_only_when_requested(self):
+        argv = export_runner.build_argv(
+            "/venv/bin/python", "/repos/proj", "cfg-a", test_fit=True, out_dir="/tmp/out"
+        )
+        self.assertEqual(
+            argv,
+            [
+                "/venv/bin/python",
+                "-m",
+                "cadforge.export",
+                "/repos/proj",
+                "cfg-a",
+                "--test-fit",
+                "--out",
+                "/tmp/out",
+            ],
+        )
+
+
+class RunExportTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        # The copied fixture acts as the venv interpreter.
+        self.fake_python = Path(self.tmp) / "fake_venv_python"
+        shutil.copy(FIXTURE, self.fake_python)
+        os.chmod(self.fake_python, 0o755)
+        self.env_patch = mock.patch.dict(os.environ, {"FAKE_EXIT_CODE": "0"})
+        self.env_patch.start()
+
+    def tearDown(self):
+        self.env_patch.stop()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_collecting(self, **kwargs):
+        lines = []
+        code = export_runner.run_export(
+            self.fake_python,
+            "/repos/proj",
+            "cfg-a",
+            on_line=lambda stream, line: lines.append((stream, line)),
+            **kwargs,
+        )
+        return code, lines
+
+    def test_child_runs_under_given_interpreter_with_export_args(self):
+        code, lines = self.run_collecting(test_fit=True, out_dir="/tmp/out")
+        self.assertEqual(code, 0)
+        header = json.loads(lines[0][1])["argv"]
+        self.assertEqual(header[0], str(self.fake_python))
+        self.assertEqual(
+            header[1:],
+            ["-m", "cadforge.export", "/repos/proj", "cfg-a", "--test-fit", "--out", "/tmp/out"],
+        )
+
+    def test_stdout_and_stderr_emitted_line_by_line_in_order(self):
+        _, lines = self.run_collecting()
+        stdout = [line for stream, line in lines if stream == "stdout"]
+        stderr = [line for stream, line in lines if stream == "stderr"]
+        self.assertEqual(stdout[1:], ["progress 1", "progress 2"])
+        self.assertEqual(stderr, ["warning 1"])
+
+    def test_exit_code_is_returned(self):
+        with mock.patch.dict(os.environ, {"FAKE_EXIT_CODE": "3"}):
+            code, _ = self.run_collecting()
+        self.assertEqual(code, 3)
+
+    def test_runs_without_callback(self):
+        code = export_runner.run_export(self.fake_python, "/repos/proj", "cfg-a")
+        self.assertEqual(code, 0)
+
+    def test_missing_interpreter_raises_before_starting_child(self):
+        missing = Path(self.tmp) / "no_such_python"
+        lines = []
+        with self.assertRaises(FileNotFoundError):
+            export_runner.run_export(
+                missing, "/repos/proj", "cfg-a", on_line=lambda s, l: lines.append(l)
+            )
+        self.assertEqual(lines, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
