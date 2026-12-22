@@ -12,5 +12,5 @@ Back to the [[doc/index/bomforge|repo map]].
 
 - `FORMAT.md` -- The file describes a draft BOM format with options, BOM, layout, and watch key specifications.
 - `LICENSE` -- It grants MIT license permissions for software copyrighted in 2026 by Grimmethy, including standard disclaimers and conditions.
-- `README.md` -- A bill-of-materials tooling repo holding only a format document with no code yet.
+- `README.md` -- A README describing a bomforge tool with a project scanner that lists repos containing bom files.
 <!-- wiki-index:end -->
