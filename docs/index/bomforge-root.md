@@ -13,4 +13,6 @@ Back to the [[doc/index/bomforge|repo map]].
 - `FORMAT.md` -- The file describes a draft BOM format with options, BOM, layout, and watch key specifications.
 - `LICENSE` -- It grants MIT license permissions for software copyrighted in 2026 by Grimmethy, including standard disclaimers and conditions.
 - `README.md` -- A README describing a bomforge tool with a project scanner that lists repos containing bom files.
+- `rebuild_state.py` -- It defines a RebuildState class tracking per-config idle, rebuilding, failed, and watch-down states with a dirty flag and timestamp.
+- `test_rebuild_state.py` -- A Python test file containing unit tests for the RebuildState state machine class.
 <!-- wiki-index:end -->
