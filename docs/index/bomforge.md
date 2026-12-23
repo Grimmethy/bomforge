@@ -7,7 +7,7 @@
 
 ## Areas
 
-- [[doc/index/bomforge-root|./]] -- 7 files
+- [[doc/index/bomforge-root|./]] -- 12 files
 - [[doc/index/bomforge-docs|docs/]] -- 1 file
 - [[doc/index/bomforge-docs-agents|docs/agents/]] -- 1 file
 - [[doc/index/bomforge-src|src/]] -- 2 files
