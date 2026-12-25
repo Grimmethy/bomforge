@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -11,6 +12,7 @@ from unittest import mock
 import export_runner
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "fake_cadforge_export.py"
+STALL_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "fake_cadforge_stall.py"
 
 
 class BuildArgvTests(unittest.TestCase):
@@ -98,6 +100,30 @@ class RunExportTests(unittest.TestCase):
                 missing, "/repos/proj", "cfg-a", on_line=lambda s, l: lines.append(l)
             )
         self.assertEqual(lines, [])
+
+
+class CallbackErrorTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        # The stall stub acts as the venv interpreter: it writes one stderr line and keeps running.
+        self.fake_python = Path(self.tmp) / "fake_venv_python"
+        shutil.copy(STALL_FIXTURE, self.fake_python)
+        os.chmod(self.fake_python, 0o755)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_callback_error_kills_live_child_and_raises_promptly(self):
+        def boom(stream, line):
+            if stream == "stderr":
+                raise RuntimeError("callback failed")
+
+        start = time.monotonic()
+        with self.assertRaises(RuntimeError):
+            export_runner.run_export(
+                self.fake_python, "/repos/proj", "cfg-a", on_line=boom
+            )
+        self.assertLess(time.monotonic() - start, 10)
 
 
 if __name__ == "__main__":

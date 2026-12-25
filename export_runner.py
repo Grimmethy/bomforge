@@ -33,13 +33,25 @@ def build_argv(
     return argv
 
 
-def _pump(stream_name: str, pipe, on_line: OnLine, errors: List[BaseException]) -> None:
-    """Read one child pipe to EOF, passing each line to on_line."""
+def _pump(
+    stream_name: str,
+    pipe,
+    on_line: OnLine,
+    errors: List[BaseException],
+    on_error: Callable[[], None],
+) -> None:
+    """Read one child pipe to EOF, passing each line to on_line.
+
+    If on_line raises, the error is recorded and on_error is called at once
+    (run_export passes proc.kill), so the child cannot stall on a pipe nobody
+    reads while the other reader waits for EOF.
+    """
     try:
         for line in pipe:
             on_line(stream_name, line.rstrip("\n"))
     except BaseException as exc:  # re-raised by run_export after join
         errors.append(exc)
+        on_error()
     finally:
         pipe.close()
 
@@ -76,8 +88,12 @@ def run_export(
 
     errors: List[BaseException] = []
     readers = [
-        threading.Thread(target=_pump, args=("stdout", proc.stdout, emit, errors)),
-        threading.Thread(target=_pump, args=("stderr", proc.stderr, emit, errors)),
+        threading.Thread(
+            target=_pump, args=("stdout", proc.stdout, emit, errors, proc.kill)
+        ),
+        threading.Thread(
+            target=_pump, args=("stderr", proc.stderr, emit, errors, proc.kill)
+        ),
     ]
     for reader in readers:
         reader.start()
