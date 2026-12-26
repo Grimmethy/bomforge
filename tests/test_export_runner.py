@@ -125,6 +125,21 @@ class CallbackErrorTests(unittest.TestCase):
             )
         self.assertLess(time.monotonic() - start, 10)
 
+    def test_stdout_callback_error_kills_live_child_and_raises_promptly(self):
+        stdout_stall = Path(__file__).resolve().parent / "fixtures" / "fake_cadforge_stall_stdout.py"
+        fake_python = Path(self.tmp) / "fake_venv_python_stdout"
+        shutil.copy(stdout_stall, fake_python)
+        os.chmod(fake_python, 0o755)
+
+        def boom(stream, line):
+            if stream == "stdout":
+                raise RuntimeError("callback failed")
+
+        start = time.monotonic()
+        with self.assertRaises(RuntimeError):
+            export_runner.run_export(fake_python, "/repos/proj", "cfg-a", on_line=boom)
+        self.assertLess(time.monotonic() - start, 10)
+
 
 if __name__ == "__main__":
     unittest.main()
