@@ -12,5 +12,5 @@
 - [[doc/index/bomforge-docs-agents|docs/agents/]] -- 1 file
 - [[doc/index/bomforge-src|src/]] -- 2 files
 - [[doc/index/bomforge-tests|tests/]] -- 2 files
-- [[doc/index/bomforge-tests-fixtures|tests/fixtures/]] -- 1 file
+- [[doc/index/bomforge-tests-fixtures|tests/fixtures/]] -- 2 files
 <!-- wiki-index:end -->
