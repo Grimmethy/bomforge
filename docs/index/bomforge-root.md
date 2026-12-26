@@ -6,7 +6,7 @@ Back to the [[doc/index/bomforge|repo map]].
 ## export
 
 - `export_layout.py` -- It defines functions for generating export directory paths, file names, print sheets, and validating export directories.
-- `export_runner.py` -- It defines build_argv and run_export to launch cadforge.export as a child process with threaded line streaming.
+- `export_runner.py` -- Defines build_argv and run_export to launch a cadforge.export child process with threaded line streaming.
 
 ## rebuild
 
