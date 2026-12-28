@@ -69,7 +69,8 @@ class RunExportTests(unittest.TestCase):
     def test_child_runs_under_given_interpreter_with_export_args(self):
         code, lines = self.run_collecting(test_fit=True, out_dir="/tmp/out")
         self.assertEqual(code, 0)
-        header = json.loads(lines[0][1])["argv"]
+        stdout_lines = [line for stream, line in lines if stream == "stdout"]
+        header = json.loads(stdout_lines[0])["argv"]
         self.assertEqual(header[0], str(self.fake_python))
         self.assertEqual(
             header[1:],
@@ -87,6 +88,17 @@ class RunExportTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"FAKE_EXIT_CODE": "3"}):
             code, _ = self.run_collecting()
         self.assertEqual(code, 3)
+
+    def test_run_export_without_options_omits_test_fit_and_out(self):
+        _, lines = self.run_collecting()
+        stdout_lines = [line for stream, line in lines if stream == "stdout"]
+        header = json.loads(stdout_lines[0])["argv"]
+        self.assertEqual(header[1:], ["-m", "cadforge.export", "/repos/proj", "cfg-a"])
+
+    def test_exit_code_returned_without_callback(self):
+        with mock.patch.dict(os.environ, {"FAKE_EXIT_CODE": "5"}):
+            code = export_runner.run_export(self.fake_python, "/repos/proj", "cfg-a")
+        self.assertEqual(code, 5)
 
     def test_runs_without_callback(self):
         code = export_runner.run_export(self.fake_python, "/repos/proj", "cfg-a")
