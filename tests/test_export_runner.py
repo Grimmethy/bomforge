@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import time
 import unittest
@@ -151,6 +152,43 @@ class CallbackErrorTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             export_runner.run_export(fake_python, "/repos/proj", "cfg-a", on_line=boom)
         self.assertLess(time.monotonic() - start, 10)
+
+
+    def test_callback_error_reaps_child_on_both_stream_paths(self):
+        fixtures = {
+            "stderr": STALL_FIXTURE,
+            "stdout": Path(__file__).resolve().parent / "fixtures" / "fake_cadforge_stall_stdout.py",
+        }
+        for stream_to_fail, fixture in fixtures.items():
+            with self.subTest(stream=stream_to_fail):
+                fake_python = Path(self.tmp) / f"fake_venv_python_{stream_to_fail}"
+                shutil.copy(fixture, fake_python)
+                os.chmod(fake_python, 0o755)
+                started = []
+                real_popen = subprocess.Popen
+
+                class RecordingPopen(real_popen):
+                    def __init__(self, *args, **kwargs):
+                        super().__init__(*args, **kwargs)
+                        self.wait_calls = 0
+                        started.append(self)
+
+                    def wait(self, *args, **kwargs):
+                        self.wait_calls += 1
+                        return super().wait(*args, **kwargs)
+
+                def boom(stream, line):
+                    if stream == stream_to_fail:
+                        raise RuntimeError("callback failed")
+
+                with mock.patch.object(subprocess, "Popen", RecordingPopen):
+                    with self.assertRaises(RuntimeError):
+                        export_runner.run_export(fake_python, "/repos/proj", "cfg-a", on_line=boom)
+
+                self.assertEqual(len(started), 1)
+                child = started[0]
+                self.assertGreater(child.wait_calls, 0)
+                self.assertIsNotNone(child.returncode)
 
 
 if __name__ == "__main__":
