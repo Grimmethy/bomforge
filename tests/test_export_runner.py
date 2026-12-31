@@ -41,6 +41,36 @@ class BuildArgvTests(unittest.TestCase):
             ],
         )
 
+    def test_argv_order_venv_then_m(self):
+        """M2 kill: if venv and '-m' swap positions, the first two elements change."""
+        argv = export_runner.build_argv("/venv/bin/python", "/repos/proj", "cfg-a")
+        self.assertEqual(argv[:2], ["/venv/bin/python", "-m"])
+
+    def test_test_fit_present_only_when_requested(self):
+        """M1 kill: if --test-fit is dropped, the flag is absent."""
+        with_fit = export_runner.build_argv(
+            "/venv/bin/python", "/repos/proj", "cfg-a", test_fit=True
+        )
+        without_fit = export_runner.build_argv(
+            "/venv/bin/python", "/repos/proj", "cfg-a", test_fit=False
+        )
+        self.assertIn("--test-fit", with_fit)
+        self.assertNotIn("--test-fit", without_fit)
+
+    def test_out_flag_present_only_when_out_dir_given(self):
+        """M3 kill: if --out is dropped when out_dir is given, it would be absent."""
+        with_out = export_runner.build_argv(
+            "/venv/bin/python", "/repos/proj", "cfg-a", out_dir="/tmp/out"
+        )
+        without_out = export_runner.build_argv(
+            "/venv/bin/python", "/repos/proj", "cfg-a", out_dir=None
+        )
+        self.assertIn("--out", with_out)
+        self.assertNotIn("--out", without_out)
+        # Also verify the value follows the flag.
+        out_idx = with_out.index("--out")
+        self.assertEqual(with_out[out_idx + 1], "/tmp/out")
+
 
 class RunExportTests(unittest.TestCase):
     def setUp(self):
@@ -79,13 +109,18 @@ class RunExportTests(unittest.TestCase):
         )
 
     def test_stdout_and_stderr_emitted_line_by_line_in_order(self):
+        """M8/M9 kill: rstrip is required (M8) and labels are correct (M9)."""
         _, lines = self.run_collecting()
         stdout = [line for stream, line in lines if stream == "stdout"]
         stderr = [line for stream, line in lines if stream == "stderr"]
         self.assertEqual(stdout[1:], ["progress 1", "progress 2"])
         self.assertEqual(stderr, ["warning 1"])
+        # No trailing newline on any received line (M8).
+        for _, line in lines:
+            self.assertNotIn("\n", line)
 
     def test_exit_code_is_returned(self):
+        """M7 kill: if run_export always returns 0, the actual exit code is lost."""
         with mock.patch.dict(os.environ, {"FAKE_EXIT_CODE": "3"}):
             code, _ = self.run_collecting()
         self.assertEqual(code, 3)
@@ -114,6 +149,18 @@ class RunExportTests(unittest.TestCase):
             )
         self.assertEqual(lines, [])
 
+    def test_directory_interpreter_raises_file_not_found(self):
+        """M4 kill (directory variant): a directory is not a file, must raise before start."""
+        lines = []
+        with self.assertRaises(FileNotFoundError):
+            export_runner.run_export(
+                self.tmp,  # a directory, not a file
+                "/repos/proj",
+                "cfg-a",
+                on_line=lambda s, l: lines.append(l),
+            )
+        self.assertEqual(lines, [])
+
 
 class CallbackErrorTests(unittest.TestCase):
     def setUp(self):
@@ -127,6 +174,7 @@ class CallbackErrorTests(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_callback_error_kills_live_child_and_raises_promptly(self):
+        """M5/M6 kill: proc.kill() must run and the error must propagate."""
         def boom(stream, line):
             if stream == "stderr":
                 raise RuntimeError("callback failed")
@@ -137,6 +185,39 @@ class CallbackErrorTests(unittest.TestCase):
                 self.fake_python, "/repos/proj", "cfg-a", on_line=boom
             )
         self.assertLess(time.monotonic() - start, 10)
+
+    def test_proc_kill_invoked_on_callback_error(self):
+        """M5 kill: verifies proc.kill() is invoked when on_line raises.
+
+        We use the real stall fixture (which writes one stderr line then sleeps 30s).
+        We capture the Popen instance and mock its kill method. If the proc.kill()
+        call in run_export's error path is removed (or if _pump's on_error is dropped),
+        the kill would not be invoked and the test would fail."""
+        def boom(stream, line):
+            if stream == "stderr":
+                raise RuntimeError("callback failed")
+
+        fake_python = Path(self.tmp) / "fake_venv_python_kill"
+        shutil.copy(STALL_FIXTURE, fake_python)
+        os.chmod(fake_python, 0o755)
+
+        # Save the real Popen before patching to avoid recursion.
+        _real_popen = subprocess.Popen
+        captured_instance = []
+
+        def capturing_popen(*args, **kwargs):
+            inst = _real_popen(*args, **kwargs)
+            captured_instance.append(inst)
+            inst.kill = mock.MagicMock(side_effect=inst.kill)
+            return inst
+
+        with mock.patch("subprocess.Popen", side_effect=capturing_popen):
+            with self.assertRaises(RuntimeError):
+                export_runner.run_export(
+                    fake_python, "/repos/proj", "cfg-a", on_line=boom
+                )
+            self.assertEqual(len(captured_instance), 1, "exactly one child process should be started")
+            self.assertTrue(captured_instance[0].kill.called, "proc.kill must be invoked on callback error")
 
     def test_stdout_callback_error_kills_live_child_and_raises_promptly(self):
         stdout_stall = Path(__file__).resolve().parent / "fixtures" / "fake_cadforge_stall_stdout.py"
